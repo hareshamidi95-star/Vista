@@ -1,1 +1,11 @@
-plugins { id 'com.android.application' version '8.6.1' apply false }
+plugins { id 'com.android.application' }
+android {
+    namespace 'af.hamraz.accounting'
+    compileSdk 35
+    defaultConfig { applicationId 'af.hamraz.accounting'; minSdk 23; targetSdk 34; versionCode 39; versionName '3.9' }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+}
+dependencies {
+    implementation 'androidx.webkit:webkit:1.11.0'
+    implementation 'androidx.core:core:1.13.1'
+}
