@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
     namespace 'af.hamraz.accounting'
     compileSdk 35
-    defaultConfig { applicationId 'af.hamraz.accounting'; minSdk 23; targetSdk 34; versionCode 42; versionName '3.12' }
+    defaultConfig { applicationId 'af.hamraz.accounting'; minSdk 23; targetSdk 34; versionCode 43; versionName '3.13' }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }
 dependencies {
