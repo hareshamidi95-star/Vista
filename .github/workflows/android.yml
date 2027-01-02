@@ -35,9 +35,9 @@ jobs:
       - name: Verify APK signature
         run: |
           "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify app/build/outputs/apk/debug/app-debug.apk
-          cp app/build/outputs/apk/debug/app-debug.apk Vista-3.26-test.apk
+          cp app/build/outputs/apk/debug/app-debug.apk Vista-3.27-test.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Vista-3.26-Android
-          path: Vista-3.26-test.apk
+          name: Vista-3.27-Android
+          path: Vista-3.27-test.apk
           if-no-files-found: error
