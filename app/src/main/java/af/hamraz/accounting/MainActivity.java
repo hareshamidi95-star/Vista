@@ -73,7 +73,7 @@ public class MainActivity extends Activity {
  private LedgerStore ledger;
  private synchronized LedgerStore ledger(){if(ledger==null)ledger=new LedgerStore(this);return ledger;}
  public class Bridge{
- @JavascriptInterface public String readLedger(){try{return ledger().read();}catch(Exception e){return "{\"error\":true}";}}
+ @JavascriptInterface public String readLedger(){try{return ledger().read();}catch(Exception e){try{return new org.json.JSONObject().put("error",true).put("revision",ledger().currentRevision()).toString();}catch(Exception ignored){return "{\"error\":true}";}}}
  @JavascriptInterface public long writeLedger(long expected,String raw){try{return ledger().write(expected,raw);}catch(Exception e){return -2;}}
 
  @JavascriptInterface public void startVoice(){runOnUiThread(()->startSpeech());}
