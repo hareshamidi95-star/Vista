@@ -63,12 +63,13 @@ public final class BackupEngine {
    token=token.trim();chat=chat.trim();
    if(!(token.isEmpty()&&chat.isEmpty())&&(!daily||!token.matches("[0-9]{5,16}:[A-Za-z0-9_-]{20,100}")||!chat.matches("(-?[0-9]{1,20}|@[A-Za-z0-9_]{5,32})")))throw new IllegalArgumentException("telegram");
    String encrypted=encrypt(raw,password);JSONObject j=new JSONObject().put("password",password).put("hour",hour).put("minute",minute).put("daily",daily).put("token",token).put("chat",chat);
-   String sealed=seal(j);write(latest(c),utf(encrypted));if(!prefs(c).edit().putString("config",sealed).remove("last").remove("lastTime").putString("status","ready").commit())throw new IOException();
+   String sealed=seal(j);write(latest(c),utf(encrypted));if(!prefs(c).edit().putString("config",sealed).putBoolean("stale",false).remove("last").remove("lastTime").putString("status","ready").commit())throw new IOException();
    WorkManager wm=WorkManager.getInstance(c);
    if(daily)wm.enqueueUniquePeriodicWork(WORK,ExistingPeriodicWorkPolicy.UPDATE,new PeriodicWorkRequest.Builder(NightlyWorker.class,15,TimeUnit.MINUTES).build());else wm.cancelUniqueWork(WORK);
    return encrypted;
   }
  }
+ public static void markDirty(Context c){synchronized(LOCK){if(prefs(c).contains("config"))prefs(c).edit().putBoolean("stale",true).commit();}}
  public static boolean refresh(Context c,String raw){
   synchronized(LOCK){try{JSONObject j=config(c);if(j==null)return true;write(latest(c),utf(encrypt(raw,j.getString("password"))));prefs(c).edit().putBoolean("stale",false).apply();return true;}catch(Exception e){prefs(c).edit().putBoolean("stale",true).apply();return false;}}
  }
@@ -78,16 +79,22 @@ public final class BackupEngine {
  public static void sendNow(Context c){WorkManager.getInstance(c).enqueueUniqueWork("vista_backup_now",ExistingWorkPolicy.KEEP,new OneTimeWorkRequest.Builder(NightlyWorker.class).setInputData(new Data.Builder().putBoolean("force",true).build()).build());}
  public static class NightlyWorker extends Worker {
   public NightlyWorker(Context c,WorkerParameters p){super(c,p);}
-  @Override public Result doWork(){Context c=getApplicationContext();synchronized(LOCK){try{
-   JSONObject j=config(c);if(j==null||!j.getBoolean("daily"))return Result.success();
-   Calendar now=Calendar.getInstance();String day=new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(now.getTime());boolean force=getInputData().getBoolean("force",false);
-   if(!force&&(now.get(Calendar.HOUR_OF_DAY)*60+now.get(Calendar.MINUTE)<j.getInt("hour")*60+j.getInt("minute")||day.equals(prefs(c).getString("last",""))))return Result.success();
-   if(prefs(c).getBoolean("stale",false)){prefs(c).edit().putString("status","stale").apply();return Result.success();}
-   byte[] data=read(latest(c));File d=dir(c);write(new File(d,"night-"+day+".json"),data);
-   File[] old=d.listFiles((f,n)->n.startsWith("night-")&&n.endsWith(".json"));if(old!=null){Arrays.sort(old,Comparator.comparing(File::getName));for(int i=0;i<old.length-14;i++)old[i].delete();}
-   String token=j.getString("token");if(!token.isEmpty())sendTelegram(token,j.getString("chat"),data,day);
-   prefs(c).edit().putString("last",day).putLong("lastTime",System.currentTimeMillis()).putString("status",token.isEmpty()?"local":"sent").apply();return Result.success();
-  }catch(Exception e){prefs(c).edit().putString("status","failed").apply();return Result.retry();}}}
+  @Override public Result doWork(){Context c=getApplicationContext();String day,token,chat,configId;byte[] data;
+   try{synchronized(LOCK){
+    JSONObject j=config(c);if(j==null||!j.getBoolean("daily"))return Result.success();
+    Calendar now=Calendar.getInstance();day=new SimpleDateFormat("yyyy-MM-dd",Locale.US).format(now.getTime());boolean force=getInputData().getBoolean("force",false);
+    if(!force&&(now.get(Calendar.HOUR_OF_DAY)*60+now.get(Calendar.MINUTE)<j.getInt("hour")*60+j.getInt("minute")||day.equals(prefs(c).getString("last",""))))return Result.success();
+    if(prefs(c).getBoolean("stale",false)){prefs(c).edit().putString("status","stale").apply();return Result.success();}
+    data=read(latest(c));File d=dir(c);write(new File(d,"night-"+day+".json"),data);
+    File[] old=d.listFiles((f,n)->n.startsWith("night-")&&n.endsWith(".json"));if(old!=null){Arrays.sort(old,Comparator.comparing(File::getName));for(int i=0;i<old.length-14;i++)old[i].delete();}
+    token=j.getString("token");chat=j.getString("chat");configId=prefs(c).getString("config","");
+   }
+   if(isStopped())return Result.success();
+   if(!token.isEmpty())sendTelegram(token,chat,data,day);
+   synchronized(LOCK){if(configId.equals(prefs(c).getString("config","")))prefs(c).edit().putString("last",day).putLong("lastTime",System.currentTimeMillis()).putString("status",token.isEmpty()?"local":"sent").apply();}
+   return Result.success();
+   }catch(Exception e){prefs(c).edit().putString("status","failed").apply();return Result.retry();}
+  }
  }
  private static void sendTelegram(String token,String chat,byte[] data,String day)throws Exception{
   String boundary="Vista"+UUID.randomUUID().toString().replace("-","");
