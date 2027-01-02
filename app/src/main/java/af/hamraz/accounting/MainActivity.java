@@ -39,6 +39,10 @@ public class MainActivity extends Activity {
  private byte[] decodeImage(String t){if(t==null||t.length()>24000000)throw new IllegalArgumentException();return Base64.decode(t,Base64.DEFAULT);}
  private void shareBackupFile(String encrypted){try{File dir=new File(getCacheDir(),"reports");if(!dir.exists()&&!dir.mkdirs())throw new IOException();File f=File.createTempFile("Vista-backup-",".json",dir);try(FileOutputStream o=new FileOutputStream(f)){o.write(encrypted.getBytes(StandardCharsets.UTF_8));}Uri u=FileProvider.getUriForFile(this,getPackageName()+".files",f);Intent i=new Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM,u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);i.setClipData(ClipData.newRawUri("Vista backup",u));open(Intent.createChooser(i,"ارسال پشتیبان رمزدار به تلگرام یا مقصد دلخواه"));}catch(Exception e){message("ارسال پشتیبان ناموفق بود.");}}
  public class Bridge{
+ @JavascriptInterface public String licenseStatus(){return VistaLicense.status(MainActivity.this);}
+ @JavascriptInterface public boolean licenseAllowed(){return VistaLicense.allowed(MainActivity.this);}
+ @JavascriptInterface public boolean activateLicense(String code){return VistaLicense.activate(MainActivity.this,code);}
+
  @JavascriptInterface public String configureBackup(String raw,String pass,int hour,int minute,boolean daily,String token,String chat){try{BackupEngine.configure(MainActivity.this,raw,pass,hour,minute,daily,token,chat);return "ok";}catch(Exception e){return "error";}}
  @JavascriptInterface public void markBackupDirty(){BackupEngine.markDirty(MainActivity.this);}
  @JavascriptInterface public boolean refreshBackup(String raw){return BackupEngine.refresh(MainActivity.this,raw);}
