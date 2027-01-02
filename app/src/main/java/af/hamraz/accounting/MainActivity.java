@@ -40,6 +40,7 @@ public class MainActivity extends Activity {
  private void shareBackupFile(String encrypted){try{File dir=new File(getCacheDir(),"reports");if(!dir.exists()&&!dir.mkdirs())throw new IOException();File f=File.createTempFile("Vista-backup-",".json",dir);try(FileOutputStream o=new FileOutputStream(f)){o.write(encrypted.getBytes(StandardCharsets.UTF_8));}Uri u=FileProvider.getUriForFile(this,getPackageName()+".files",f);Intent i=new Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM,u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);i.setClipData(ClipData.newRawUri("Vista backup",u));open(Intent.createChooser(i,"ارسال پشتیبان رمزدار به تلگرام یا مقصد دلخواه"));}catch(Exception e){message("ارسال پشتیبان ناموفق بود.");}}
  public class Bridge{
  @JavascriptInterface public String configureBackup(String raw,String pass,int hour,int minute,boolean daily,String token,String chat){try{BackupEngine.configure(MainActivity.this,raw,pass,hour,minute,daily,token,chat);return "ok";}catch(Exception e){return "error";}}
+ @JavascriptInterface public void markBackupDirty(){BackupEngine.markDirty(MainActivity.this);}
  @JavascriptInterface public boolean refreshBackup(String raw){return BackupEngine.refresh(MainActivity.this,raw);}
  @JavascriptInterface public String backupStatus(){return BackupEngine.status(MainActivity.this);}
  @JavascriptInterface public String decryptBackup(String raw,String pass){try{return BackupEngine.decrypt(raw,pass);}catch(Exception e){return "";}}
