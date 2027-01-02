@@ -189,7 +189,7 @@ async function balanceImage(c){
 async function drawLedgerCurrency(g,k,x,y,max,cache){g.direction='rtl';g.textAlign='right';g.font='bold 28px sans-serif';g.fillStyle='#10243a';let right=x;if(FLAG_PNG[k]){if(!cache.has(k)){try{cache.set(k,await loadGraphic(FLAG_PNG[k]))}catch(e){cache.set(k,null)}}const im=cache.get(k);if(im){const h=31,w=Math.min(52,h*im.width/im.height);g.drawImage(im,x-w,y-26,w,h);right-=w+10}else{g.fillText(flag(k),x,y,42);right-=48}}else{g.fillText(flag(k),x,y,42);right-=48}g.fillText(palette(k)[0]+' ('+k+')',right,y,Math.max(60,max-(x-right)))}
 async function ledgerImage(c){
  if(!validRange())throw Error('بازه تاریخ نامعتبر است.');
- const groups=compactGroups(c),w=1100,rowH=64;let height=235+Math.max(1,groups.length)*10+70;for(const r of groups)height+=64+48+(r.entries.length+2)*rowH+42+18;
+ const groups=compactGroups(c),w=1100,rowH=64;let height=groups.length?235+groups.length*10+70:390;for(const r of groups)height+=64+48+(r.entries.length+2)*rowH+42+18;
  if(height>14000)throw Error('لست طولانی است؛ چاپ / PDF را انتخاب کنید یا تاریخ را کوتاه‌تر کنید.');
  const cv=document.createElement('canvas');cv.width=w;cv.height=height;const g=cv.getContext('2d'),cache=new Map(),theme=themeColors(db.theme);
  g.fillStyle='#fff';g.fillRect(0,0,w,height);g.fillStyle=theme[0];g.fillRect(0,0,w,145);g.direction='rtl';g.textAlign='center';g.fillStyle=theme[1];g.font='bold 39px sans-serif';g.fillText(brandName(),550,54,1030);g.fillStyle='#fff';g.font='30px sans-serif';g.fillText('لست تراکنش‌های '+c.name,550,105,1030);g.fillStyle='#233a52';g.font='25px sans-serif';g.fillText(simplePeriodLabel(),550,184,1030);g.font='21px sans-serif';g.fillText('گزارش تا '+reportDate(),550,216,1030);
