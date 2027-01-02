@@ -23,6 +23,7 @@ public final class LedgerStore extends SQLiteOpenHelper {
   StringBuilder b=new StringBuilder(64);for(byte v:h){int n=v&255;b.append(Character.forDigit(n>>>4,16));b.append(Character.forDigit(n&15,16));}return b.toString();
  }
  private static long revision(SQLiteDatabase d){try(Cursor c=d.rawQuery("SELECT revision FROM ledger_meta WHERE id=1",null)){return c.moveToFirst()?c.getLong(0):0;}}
+ public synchronized long currentRevision(){return revision(getReadableDatabase());}
  public synchronized String read()throws Exception{
   SQLiteDatabase d=getReadableDatabase();d.beginTransaction();
   try{
@@ -54,7 +55,7 @@ public final class LedgerStore extends SQLiteOpenHelper {
     seq++;start=end;
    }
    d.delete("ledger_chunks","seq>=?",new String[]{Integer.toString(seq)});
-   long next=Math.addExact(expected,1);ContentValues m=new ContentValues();m.put("id",1);m.put("revision",next);m.put("chars",raw.length());m.put("sha",sha);if(d.insertWithOnConflict("ledger_meta",null,m,SQLiteDatabase.CONFLICT_REPLACE)==-1)throw new IllegalStateException("Ledger metadata write failed");
+   if(expected==Long.MAX_VALUE)throw new IllegalStateException("Revision overflow");long next=expected+1;ContentValues m=new ContentValues();m.put("id",1);m.put("revision",next);m.put("chars",raw.length());m.put("sha",sha);if(d.insertWithOnConflict("ledger_meta",null,m,SQLiteDatabase.CONFLICT_REPLACE)==-1)throw new IllegalStateException("Ledger metadata write failed");
    d.setTransactionSuccessful();return next;
   }finally{d.endTransaction();}
  }
