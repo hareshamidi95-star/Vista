@@ -6,7 +6,7 @@ function run(html,root){
  const ids=new Set([...html.matchAll(/\bid="([^"]+)"/g)].map(x=>x[1]));
  for(const m of js.matchAll(/\$\('([^']+)'\)/g))assert(ids.has(m[1]),'Missing UI element '+m[1]);
  const section=(a,b)=>{const i=js.indexOf(a),j=js.indexOf(b,i+1);assert(i>=0&&j>i,'Missing '+a);return js.slice(i,j)};
- const funcs=section('function buildBalanceIndex(','function balancesIndex(')+section('function periodBalances(','function customerPeriod(')+section('function effectiveDocs(','function unifiedLedger(')+section('function customerGrossTotals(','function currentGross(')+section('function afnValue(','function valuationText(')+section('function valuationTotals(','function financeTile(')+section('function computeProfit(','let profitCacheDB=')+section('function amount(','function parseRate(')+section('function voiceNormalize(','let voiceDraft=');
+ const funcs=section('function buildBalanceIndex(','function balancesIndex(')+section('function periodBalances(','function customerPeriod(')+section('function effectiveDocs(','function unifiedLedger(')+section('function customerGrossTotals(','function currentGross(')+section('function afnValue(','function valuationText(')+section('function valuationTotals(','function financeTile(')+section('function computeProfit(','let profitCacheDB=')+section('function amount(','function parseRate(')+section('function morningRateDefaults(','function refreshMorningRates(')+section('function voiceNormalize(','let voiceDraft=');
  function cases(){
  const cs=['AFN','USD','IRTC','IRTB'],customers=[{id:'a',name:'احمد'},{id:'b',name:'خلیل احمد'}],currencies=cs.map(code=>({code,active:true,name:code==='AFN'?'افغانی':code==='USD'?'دالر':code==='IRTC'?'تومان نقدی':'تومان بانکی'}));
  const p=(cur,delta,customer='a')=>({account:'customer',cur,delta,customer}),cash=(cur,delta)=>({account:'cash',cur,delta}),t=(id,date,kind,lines,extra={})=>({id,date,kind,lines,...extra}),day='2027-01-02',prior='2027-01-01',m=100;
@@ -27,6 +27,12 @@ function run(html,root){
  const voice=parseVoiceCommand('۲۰ هزار افغانی رسید احمد بگیر',customers,currencies);assert(voice.n===20000*m&&voice.customer==='a'&&voice.kind==='deposit','Voice amount');
  assert(parseVoiceCommand('رسید خلیل احمد پنج هزار دالر',customers,currencies).customer==='b','Voice name');
  for(const cmd of ['رسید احمد ۲۰ تومان','رسید برد احمد ۲۰ افغانی','رسید احمد صفر هزار افغانی']){let failed=false;try{parseVoiceCommand(cmd,customers,currencies)}catch(e){failed=true}assert(failed,'Ambiguous command accepted')}
+ const rates={USD:{rate:67,date:day},USDT:{rate:68,date:day},IRTC:{rate:.00023,date:day},EUR:{rate:70,date:prior}};
+ assert(morningRateDefaults(rates,'USD','AFN','multiply',day).conversion==='67','Morning USD default');
+ assert(morningRateDefaults(rates,'AFN','USD','divide',day).conversion==='67','Inverse rate');
+ assert(Math.abs(1000000/Number(morningRateDefaults(rates,'IRTC','AFN','divide',day).conversion)-230)<.000001,'Toman unit');
+ assert(Math.abs(Number(morningRateDefaults(rates,'USD','USDT','multiply',day).conversion)-67/68)<1e-10,'Cross rate');
+ assert(morningRateDefaults(rates,'EUR','AFN','multiply',day).conversion==='','Old rate not applied');
  return 'Accounting regression tests passed';
  }
  return new Function('assert','const localDay=x=>x.slice(0,10),afKey=localDay,shortKind=x=>x;'+funcs+'\nreturn ('+cases.toString()+')();')(assert);
