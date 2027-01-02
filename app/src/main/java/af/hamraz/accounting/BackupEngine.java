@@ -19,7 +19,7 @@ import javax.crypto.spec.*;
 
 public final class BackupEngine {
  private static final String PREF="vista_backup", ALIAS="vista_backup_config_v1", WORK="vista_nightly_backup";
- private static final int ITER=210000, MAX=20*1024*1024;
+ private static final int ITER=210000, LEGACY_MAX=20*1024*1024, MAX=32*1024*1024, ENVELOPE_MAX=48*1024*1024;
  private static final Object LOCK=new Object();
  private static SharedPreferences prefs(Context c){return c.getSharedPreferences(PREF,Context.MODE_PRIVATE);}
  private static byte[] utf(String s){return s.getBytes(StandardCharsets.UTF_8);}
@@ -38,19 +38,23 @@ public final class BackupEngine {
   PBEKeySpec spec=new PBEKeySpec(password.toCharArray(),salt,ITER,256);
   try{return new SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded(),"AES");}finally{spec.clearPassword();}
  }
- private static final byte[] AAD=utf("VISTA-BACKUP-3");
+ private static final byte[] AAD=utf("VISTA-BACKUP-3"), AAD4=utf("VISTA-BACKUP-4-GZIP");
+ private static byte[] zip(byte[] raw)throws IOException{ByteArrayOutputStream out=new ByteArrayOutputStream();try(java.util.zip.GZIPOutputStream z=new java.util.zip.GZIPOutputStream(out)){z.write(raw);}return out.toByteArray();}
+ private static byte[] unzip(byte[] raw)throws IOException{ByteArrayOutputStream out=new ByteArrayOutputStream();try(java.util.zip.GZIPInputStream z=new java.util.zip.GZIPInputStream(new ByteArrayInputStream(raw))){byte[] b=new byte[32768];int n;while((n=z.read(b))!=-1){if(out.size()>MAX-n)throw new IOException("Backup exceeds limit");out.write(b,0,n);}}return out.toByteArray();}
  public static String encrypt(String raw,String password)throws Exception{
   if(Build.VERSION.SDK_INT<26)throw new IllegalArgumentException("Android 8+ required");
   byte[] data=utf(raw);if(data.length>MAX)throw new IllegalArgumentException("size");
-  byte[] salt=random(16),iv=random(12);Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.ENCRYPT_MODE,derived(password,salt),new GCMParameterSpec(128,iv));c.updateAAD(AAD);
-  return new JSONObject().put("version",3).put("format","vista-encrypted").put("kdf","PBKDF2-HMAC-SHA256").put("iterations",ITER).put("salt",b64(salt)).put("iv",b64(iv)).put("data",b64(c.doFinal(data))).toString();
+  boolean compressed=data.length>LEGACY_MAX;byte[] payload=compressed?zip(data):data;
+  byte[] salt=random(16),iv=random(12);Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.ENCRYPT_MODE,derived(password,salt),new GCMParameterSpec(128,iv));c.updateAAD(compressed?AAD4:AAD);
+  return new JSONObject().put("version",compressed?4:3).put("format","vista-encrypted").put("kdf","PBKDF2-HMAC-SHA256").put("iterations",ITER).put("salt",b64(salt)).put("iv",b64(iv)).put("data",b64(c.doFinal(payload))).toString();
  }
  public static String decrypt(String envelope,String password)throws Exception{
-  if(envelope.length()>MAX*2)throw new IllegalArgumentException("size");
-  JSONObject j=new JSONObject(envelope);if(j.getInt("version")!=3||!"vista-encrypted".equals(j.getString("format"))||!"PBKDF2-HMAC-SHA256".equals(j.getString("kdf"))||j.getInt("iterations")!=ITER)throw new IllegalArgumentException("format");
+  if(envelope.length()>ENVELOPE_MAX)throw new IllegalArgumentException("size");
+  JSONObject j=new JSONObject(envelope);int version=j.getInt("version");if((version!=3&&version!=4)||!"vista-encrypted".equals(j.getString("format"))||!"PBKDF2-HMAC-SHA256".equals(j.getString("kdf"))||j.getInt("iterations")!=ITER)throw new IllegalArgumentException("format");
   byte[] salt=dec(j.getString("salt")),iv=dec(j.getString("iv"));if(salt.length!=16||iv.length!=12)throw new IllegalArgumentException("size");
-  Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.DECRYPT_MODE,derived(password,salt),new GCMParameterSpec(128,iv));c.updateAAD(AAD);
-  return new String(c.doFinal(dec(j.getString("data"))),StandardCharsets.UTF_8);
+  Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.DECRYPT_MODE,derived(password,salt),new GCMParameterSpec(128,iv));c.updateAAD(version==4?AAD4:AAD);
+  byte[] plain=c.doFinal(dec(j.getString("data")));if(version==4)plain=unzip(plain);else if(plain.length>LEGACY_MAX)throw new IllegalArgumentException("size");
+  return new String(plain,StandardCharsets.UTF_8);
  }
  private static File dir(Context c)throws IOException{File d=new File(c.getFilesDir(),"encrypted_backups");if(!d.exists()&&!d.mkdirs())throw new IOException();return d;}
  private static void write(File f,byte[] b)throws IOException{AtomicFile a=new AtomicFile(f);FileOutputStream o=a.startWrite();try{o.write(b);a.finishWrite(o);}catch(IOException e){a.failWrite(o);throw e;}}
