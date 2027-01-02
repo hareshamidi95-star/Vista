@@ -70,7 +70,12 @@ public class MainActivity extends Activity {
  @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==MIC){if(g.length>0&&g[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)startSpeech();else speechEvent("error","اجازه میکروفون داده نشد؛ فرمان را تایپ کنید.");}}
  @Override protected void onPause(){super.onPause();if(speech!=null){closeSpeech();speechEvent("error","ضبط متوقف شد.");}}
  @Override protected void onDestroy(){closeSpeech();super.onDestroy();}
+ private LedgerStore ledger;
+ private synchronized LedgerStore ledger(){if(ledger==null)ledger=new LedgerStore(this);return ledger;}
  public class Bridge{
+ @JavascriptInterface public String readLedger(){try{return ledger().read();}catch(Exception e){return "{\"error\":true}";}}
+ @JavascriptInterface public long writeLedger(long expected,String raw){try{return ledger().write(expected,raw);}catch(Exception e){return -2;}}
+
  @JavascriptInterface public void startVoice(){runOnUiThread(()->startSpeech());}
  @JavascriptInterface public void stopVoice(){runOnUiThread(()->{closeSpeech();speechEvent("error","ضبط متوقف شد.");});}
 
