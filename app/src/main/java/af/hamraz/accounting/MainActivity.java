@@ -38,7 +38,42 @@ public class MainActivity extends Activity {
  @Override protected void onActivityResult(int req,int result,Intent data){super.onActivityResult(req,result,data);if(req==IMPORT){ValueCallback<Uri[]> cb=pendingImport;pendingImport=null;if(cb!=null)cb.onReceiveValue(result==RESULT_OK&&data!=null&&data.getData()!=null?new Uri[]{data.getData()}:null);return;}if(req!=EXPORT)return;byte[] content=pending;pending=null;if(result!=RESULT_OK||data==null||data.getData()==null||content==null)return;try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"w")){if(out==null)throw new IOException();out.write(content);message("فایل ذخیره شد.");}catch(Exception e){message("ذخیره فایل ناموفق بود.");}}
  private byte[] decodeImage(String t){if(t==null||t.length()>24000000)throw new IllegalArgumentException();return Base64.decode(t,Base64.DEFAULT);}
  private void shareBackupFile(String encrypted){try{File dir=new File(getCacheDir(),"reports");if(!dir.exists()&&!dir.mkdirs())throw new IOException();File f=File.createTempFile("Vista-backup-",".json",dir);try(FileOutputStream o=new FileOutputStream(f)){o.write(encrypted.getBytes(StandardCharsets.UTF_8));}Uri u=FileProvider.getUriForFile(this,getPackageName()+".files",f);Intent i=new Intent(Intent.ACTION_SEND).setType("application/json").putExtra(Intent.EXTRA_STREAM,u).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);i.setClipData(ClipData.newRawUri("Vista backup",u));open(Intent.createChooser(i,"ارسال پشتیبان رمزدار به تلگرام یا مقصد دلخواه"));}catch(Exception e){message("ارسال پشتیبان ناموفق بود.");}}
+ private android.speech.SpeechRecognizer speech;
+ private static final int MIC=64;
+ private void speechEvent(String kind,String value){if(web!=null)web.evaluateJavascript("window.vistaSpeechResult && window.vistaSpeechResult("+org.json.JSONObject.quote(kind)+","+org.json.JSONObject.quote(value)+")",null);}
+ private void closeSpeech(){if(speech!=null){try{speech.cancel();speech.destroy();}catch(Exception ignored){}speech=null;}}
+ private void startSpeech(){
+  if(android.os.Build.VERSION.SDK_INT<31||!android.speech.SpeechRecognizer.isOnDeviceRecognitionAvailable(this)){speechEvent("error","تبدیل گفتار آفلاین در این گوشی در دسترس نیست؛ فرمان را تایپ کنید.");return;}
+  if(checkSelfPermission(android.Manifest.permission.RECORD_AUDIO)!=android.content.pm.PackageManager.PERMISSION_GRANTED){requestPermissions(new String[]{android.Manifest.permission.RECORD_AUDIO},MIC);return;}
+  closeSpeech();
+  try{
+   speech=android.speech.SpeechRecognizer.createOnDeviceSpeechRecognizer(this);
+   speech.setRecognitionListener(new android.speech.RecognitionListener(){
+    public void onReadyForSpeech(Bundle b){speechEvent("status","صحبت کنید…");}
+    public void onBeginningOfSpeech(){}
+    public void onRmsChanged(float r){}
+    public void onBufferReceived(byte[] b){}
+    public void onEndOfSpeech(){speechEvent("status","در حال تبدیل گفتار به متن…");}
+    public void onError(int e){closeSpeech();speechEvent("error",e==12||e==13?"مدل فارسی آفلاین در گوشی آماده نیست. زبان فارسی را در سرویس گفتار گوشی نصب کنید یا فرمان را تایپ کنید.":"گفتار دریافت نشد؛ دوباره تلاش کنید یا فرمان را تایپ کنید.");}
+    public void onResults(Bundle b){java.util.ArrayList<String> r=b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);String t=r==null||r.isEmpty()?"":r.get(0);closeSpeech();speechEvent(t.isEmpty()?"error":"text",t.isEmpty()?"متنی دریافت نشد.":t);}
+    public void onPartialResults(Bundle b){}
+    public void onEvent(int t,Bundle b){}
+   });
+   Intent i=new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+   i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+   i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE,"fa-IR");
+   i.putExtra(android.speech.RecognizerIntent.EXTRA_PREFER_OFFLINE,true);
+   i.putExtra(android.speech.RecognizerIntent.EXTRA_MAX_RESULTS,1);
+   speechEvent("status","آماده‌سازی میکروفون…");speech.startListening(i);
+  }catch(Exception e){closeSpeech();speechEvent("error","گفتار آفلاین قابل اجرا نیست؛ فرمان را تایپ کنید.");}
+ }
+ @Override public void onRequestPermissionsResult(int r,String[] p,int[] g){super.onRequestPermissionsResult(r,p,g);if(r==MIC){if(g.length>0&&g[0]==android.content.pm.PackageManager.PERMISSION_GRANTED)startSpeech();else speechEvent("error","اجازه میکروفون داده نشد؛ فرمان را تایپ کنید.");}}
+ @Override protected void onPause(){super.onPause();if(speech!=null){closeSpeech();speechEvent("error","ضبط متوقف شد.");}}
+ @Override protected void onDestroy(){closeSpeech();super.onDestroy();}
  public class Bridge{
+ @JavascriptInterface public void startVoice(){runOnUiThread(()->startSpeech());}
+ @JavascriptInterface public void stopVoice(){runOnUiThread(()->{closeSpeech();speechEvent("error","ضبط متوقف شد.");});}
+
  @JavascriptInterface public String licenseStatus(){return VistaLicense.status(MainActivity.this);}
  @JavascriptInterface public boolean licenseAllowed(){return VistaLicense.allowed(MainActivity.this);}
  @JavascriptInterface public boolean activateLicense(String code){return VistaLicense.activate(MainActivity.this,code);}
